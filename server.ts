@@ -183,10 +183,15 @@ async function requireFirebaseAuth(
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '50mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true });
+  });
+
+  app.get('/google9e11edcf55f09ed9.html', (_req: Request, res: Response) => {
+    res.type('text/html').send('google-site-verification: google9e11edcf55f09ed9.html');
   });
 
   app.get('/robots.txt', (req: Request, res: Response) => {
