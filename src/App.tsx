@@ -6,6 +6,8 @@ import type {
   CheckingStrictness,
   ExamConfig,
   GeneratedExamPaper,
+  GeneratedMcqQuiz,
+  McqQuizConfig,
   PaperLanguage,
   SavedTestRecord,
   UploadedImage,
@@ -19,12 +21,16 @@ import { PaperPreview } from './components/PaperPreview';
 import { PaperCheckerPanel } from './components/PaperCheckerPanel';
 import { CheckedReportPreview } from './components/CheckedReportPreview';
 import { MyTestsPanel } from './components/MyTestsPanel';
+import { McqQuizPanel } from './components/McqQuizPanel';
+import { McqQuizStage } from './components/McqQuizStage';
 import { GoogleAuthModal } from './components/GoogleAuthModal';
 import {
   auth,
   deleteTestFromFirestore,
   ensureUserProfile,
   fetchUserTests,
+  getReadableFirestoreError,
+  sanitizeTestId,
   saveTestToFirestore,
   signInWithGoogle,
   signOutUser,
@@ -32,13 +38,16 @@ import {
 import {
   exportCheckedReportToPdf,
   exportExamToPdf,
+  exportMcqQuizToPdf,
 } from './utils/pdfExport';
+import { computeMcqQuizSummary, getWrongMcqQuestions } from './utils/quizScoring';
 
 type StudioTab =
   | 'sources'
   | 'blueprint'
   | 'settings'
   | 'questions'
+  | 'mcq-quiz'
   | 'my-tests'
   | 'checker';
 
@@ -106,6 +115,12 @@ export default function App() {
 
   const [savedTests, setSavedTests] = useState<SavedTestRecord[]>([]);
   const [activeSavedTestId, setActiveSavedTestId] = useState<string | null>(null);
+  const [isLoadingTests, setIsLoadingTests] = useState(false);
+  const [isSavingTest, setIsSavingTest] = useState(false);
+  const [testsSyncError, setTestsSyncError] = useState<string | null>(null);
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const editSaveTimerRef = useRef<number | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
 
   // Solved Paper Checker state
   const [solvedImages, setSolvedImages] = useState<UploadedImage[]>([]);
@@ -120,15 +135,96 @@ export default function App() {
   const [checkedReport, setCheckedReport] = useState<CheckedPaperReport | null>(null);
   const [isChecking, setIsChecking] = useState(false);
 
+  // Interactive MCQ Quiz state
+  const [quizConfig, setQuizConfig] = useState<McqQuizConfig>(() => ({
+    title: 'Practice MCQ Quiz',
+    subject: config.header.subject || '',
+    questionCount: 10,
+    marksPerQuestion: 1,
+    negativeMarks: 0,
+    difficulty: config.difficulty,
+    language: config.language,
+    topicFocus: '',
+  }));
+  const [mcqQuiz, setMcqQuiz] = useState<GeneratedMcqQuiz | null>(null);
+  const [mcqAnswers, setMcqAnswers] = useState<Record<string, number>>({});
+  const [isGeneratingQuiz, setIsGeneratingQuiz] = useState(false);
+  const [showQuizResultPanel, setShowQuizResultPanel] = useState(false);
+  const quizResultRef = useRef<HTMLDivElement | null>(null);
+
+  const showSaveFeedback = (msg: string) => {
+    setSaveFeedback(msg);
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setSaveFeedback(null);
+      feedbackTimerRef.current = null;
+    }, 3500);
+  };
+
+  const syncUserTests = async (firebaseUser: User) => {
+    setIsLoadingTests(true);
+    setTestsSyncError(null);
+    try {
+      await ensureUserProfile(firebaseUser);
+      let cloudTests = await fetchUserTests(firebaseUser.uid);
+
+      // One-time migration of any locally saved tests when user first signs in
+      if (cloudTests.length === 0) {
+        const localTests = loadSavedTests();
+        if (localTests.length > 0) {
+          const results = await Promise.allSettled(
+            localTests.slice(0, 20).map((t, idx) =>
+              saveTestToFirestore(firebaseUser, {
+                ...t,
+                id: sanitizeTestId(t.id || `test-migrated-${idx}-${Date.now()}`),
+                savedAt: t.savedAt || new Date().toISOString(),
+                updatedAt: t.updatedAt || t.savedAt || new Date().toISOString(),
+                title: t.title?.trim() || 'Untitled Test',
+                totalMarks: Math.max(1, Number(t.totalMarks) || 1),
+                questionCount: Math.max(0, Number(t.questionCount) || 0),
+              })
+            )
+          );
+          if (results.some((r) => r.status === 'fulfilled')) {
+            try {
+              localStorage.removeItem(SAVED_TESTS_STORAGE_KEY);
+            } catch {
+              // Ignore storage cleanup error
+            }
+          }
+          cloudTests = await fetchUserTests(firebaseUser.uid);
+        }
+      }
+
+      setSavedTests(cloudTests);
+      setSelectedCheckTestId((prev) => prev || cloudTests[0]?.id || null);
+    } catch (err) {
+      console.error('Failed to sync user tests:', err);
+      setTestsSyncError(
+        getReadableFirestoreError(err, 'Could not load your saved tests from the cloud.')
+      );
+    } finally {
+      setIsLoadingTests(false);
+    }
+  };
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
 
       if (!firebaseUser) {
+        if (editSaveTimerRef.current !== null) {
+          window.clearTimeout(editSaveTimerRef.current);
+          editSaveTimerRef.current = null;
+        }
         setSavedTests([]);
         setActiveSavedTestId(null);
         setSelectedCheckTestId(null);
+        setTestsSyncError(null);
+        setSaveFeedback(null);
         setAuthActionPrompt(null);
         setShowAuthModal(true);
         return;
@@ -138,26 +234,7 @@ export default function App() {
       setAuthActionPrompt(null);
       setAuthError(null);
 
-      try {
-        await ensureUserProfile(firebaseUser);
-        let cloudTests = await fetchUserTests(firebaseUser.uid);
-
-        // One-time migration of any locally saved tests when user first signs in
-        if (cloudTests.length === 0) {
-          const localTests = loadSavedTests();
-          if (localTests.length > 0) {
-            await Promise.all(
-              localTests.slice(0, 20).map((t) => saveTestToFirestore(firebaseUser, t))
-            );
-            cloudTests = await fetchUserTests(firebaseUser.uid);
-          }
-        }
-
-        setSavedTests(cloudTests);
-        setSelectedCheckTestId((prev) => prev || cloudTests[0]?.id || null);
-      } catch (err) {
-        console.error('Failed to sync user tests:', err);
-      }
+      await syncUserTests(firebaseUser);
 
       if (pendingActionRef.current) {
         const fn = pendingActionRef.current;
@@ -166,7 +243,15 @@ export default function App() {
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      if (editSaveTimerRef.current !== null) {
+        window.clearTimeout(editSaveTimerRef.current);
+      }
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -212,6 +297,9 @@ export default function App() {
     await signOutUser();
     setPaper(null);
     setCheckedReport(null);
+    setMcqQuiz(null);
+    setMcqAnswers({});
+    setShowQuizResultPanel(false);
     setShowAuthModal(true);
   };
 
@@ -319,7 +407,21 @@ export default function App() {
       setActiveTab('questions');
       setMobilePane('preview');
 
-      void saveTestToFirestore(user, newRecord);
+      setIsSavingTest(true);
+      setTestsSyncError(null);
+      try {
+        await saveTestToFirestore(user, newRecord);
+        showSaveFeedback('Test generated and saved to My Tests.');
+      } catch (saveErr) {
+        const readable = getReadableFirestoreError(
+          saveErr,
+          'Test was generated, but could not be saved to My Tests.'
+        );
+        setTestsSyncError(readable);
+        setErrorMsg(`Generated paper ready, but cloud save failed: ${readable}`);
+      } finally {
+        setIsSavingTest(false);
+      }
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Something went wrong while generating.'
@@ -338,23 +440,46 @@ export default function App() {
         const updatedRecord: SavedTestRecord = {
           ...existing,
           updatedAt: now,
-          title: config.header.examTitle || existing.title,
+          title: config.header.examTitle?.trim() || existing.title || 'Untitled Test',
           subject: config.header.subject,
           grade: config.header.grade,
           totalMarks: nextPaper.totalMarks,
           questionCount: countPaperQuestions(nextPaper),
           config: JSON.parse(JSON.stringify(config)) as ExamConfig,
-          paper: nextPaper,
+          paper: JSON.parse(JSON.stringify(nextPaper)) as GeneratedExamPaper,
         };
         setSavedTests((prev) =>
           prev.map((item) => (item.id === activeSavedTestId ? updatedRecord : item))
         );
-        void saveTestToFirestore(user, updatedRecord);
+
+        if (editSaveTimerRef.current !== null) {
+          window.clearTimeout(editSaveTimerRef.current);
+        }
+        const currentUser = user;
+        editSaveTimerRef.current = window.setTimeout(() => {
+          editSaveTimerRef.current = null;
+          setIsSavingTest(true);
+          saveTestToFirestore(currentUser, updatedRecord)
+            .then(() => {
+              setTestsSyncError(null);
+            })
+            .catch((err) => {
+              const readable = getReadableFirestoreError(
+                err,
+                'Could not save your edits to My Tests.'
+              );
+              setTestsSyncError(readable);
+              setErrorMsg(readable);
+            })
+            .finally(() => {
+              setIsSavingTest(false);
+            });
+        }, 900);
       }
     }
   };
 
-  const handleSaveCurrentCopy = () => {
+  const handleSaveCurrentCopy = async () => {
     if (!user) {
       requireAuth('Please sign in with Google to save tests.');
       return;
@@ -365,7 +490,7 @@ export default function App() {
       id: `test-${Date.now()}`,
       savedAt: now,
       updatedAt: now,
-      title: `${config.header.examTitle || 'Untitled Test'} (Copy)`,
+      title: `${config.header.examTitle?.trim() || 'Untitled Test'} (Copy)`,
       subject: config.header.subject || '',
       grade: config.header.grade || '',
       totalMarks: paper.totalMarks,
@@ -376,7 +501,18 @@ export default function App() {
     setSavedTests((prev) => [copy, ...prev]);
     setActiveSavedTestId(copy.id);
     setSelectedCheckTestId(copy.id);
-    void saveTestToFirestore(user, copy);
+    setIsSavingTest(true);
+    setTestsSyncError(null);
+    try {
+      await saveTestToFirestore(user, copy);
+      showSaveFeedback('Copy saved to My Tests.');
+    } catch (err) {
+      const readable = getReadableFirestoreError(err, 'Could not save test copy to My Tests.');
+      setTestsSyncError(readable);
+      setErrorMsg(readable);
+    } finally {
+      setIsSavingTest(false);
+    }
   };
 
   const handleLoadSavedTest = (record: SavedTestRecord) => {
@@ -396,11 +532,16 @@ export default function App() {
     setErrorMsg(null);
   };
 
-  const handleDeleteSavedTest = (id: string) => {
+  const handleDeleteSavedTest = async (id: string) => {
     if (!user) {
       requireAuth('Please sign in with Google to manage saved tests.');
       return;
     }
+    if (activeSavedTestId === id && editSaveTimerRef.current !== null) {
+      window.clearTimeout(editSaveTimerRef.current);
+      editSaveTimerRef.current = null;
+    }
+    const previousTests = savedTests;
     setSavedTests((prev) => {
       const next = prev.filter((item) => item.id !== id);
       if (selectedCheckTestId === id) {
@@ -411,7 +552,15 @@ export default function App() {
       }
       return next;
     });
-    void deleteTestFromFirestore(user.uid, id);
+    try {
+      await deleteTestFromFirestore(user.uid, id);
+      setTestsSyncError(null);
+    } catch (err) {
+      setSavedTests(previousTests);
+      const readable = getReadableFirestoreError(err, 'Could not delete test from cloud.');
+      setTestsSyncError(readable);
+      setErrorMsg(readable);
+    }
   };
 
   const handleRegenerateQuestion = async (
@@ -597,8 +746,135 @@ export default function App() {
     }
   };
 
+  const handleGenerateMcqQuiz = async () => {
+    if (!user) {
+      requireAuth('Please sign in with Google to generate an MCQ quiz.');
+      return;
+    }
+
+    if (
+      images.length === 0 &&
+      !quizConfig.topicFocus.trim() &&
+      !quizConfig.subject.trim()
+    ) {
+      setActiveTab('mcq-quiz');
+      setErrorMsg(
+        'Please upload at least one study photo or enter a subject / topic to generate MCQs.'
+      );
+      return;
+    }
+
+    setErrorMsg(null);
+    setIsGeneratingQuiz(true);
+
+    try {
+      const idToken = await user.getIdToken();
+      const response = await fetch('/api/generate-mcq-quiz', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          images: images.map((img) => ({
+            name: img.name,
+            mimeType: img.mimeType,
+            base64: img.base64,
+            note: img.note,
+          })),
+          quizConfig,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.error || 'Failed to generate MCQ quiz.');
+      }
+
+      setMcqQuiz(data as GeneratedMcqQuiz);
+      setMcqAnswers({});
+      setShowQuizResultPanel(false);
+      setActiveTab('mcq-quiz');
+      setMobilePane('preview');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Something went wrong while generating MCQs.'
+      );
+    } finally {
+      setIsGeneratingQuiz(false);
+    }
+  };
+
+  const handleSelectMcqOption = (questionId: string, optionIndex: number) => {
+    if (!mcqQuiz) return;
+    setMcqAnswers((prev) => {
+      if (typeof prev[questionId] === 'number') return prev;
+      const next = { ...prev, [questionId]: optionIndex };
+      if (Object.keys(next).length >= mcqQuiz.questions.length) {
+        setShowQuizResultPanel(true);
+      }
+      return next;
+    });
+  };
+
+  const handleFinishMcqQuiz = () => {
+    setShowQuizResultPanel(true);
+    setMobilePane('preview');
+    window.setTimeout(() => {
+      quizResultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleJumpToMcqQuestion = (questionId: string) => {
+    setMobilePane('preview');
+    window.setTimeout(() => {
+      document
+        .getElementById(`mcq-q-${questionId}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 40);
+  };
+
+  const handleRetakeMcqQuiz = () => {
+    setMcqAnswers({});
+    setShowQuizResultPanel(false);
+  };
+
+  const handleRetryWrongMcqs = () => {
+    if (!mcqQuiz) return;
+    const wrongQuestions = getWrongMcqQuestions(mcqQuiz.questions, mcqAnswers);
+    if (wrongQuestions.length === 0) return;
+    setMcqQuiz({
+      ...mcqQuiz,
+      id: `quiz-retry-${Date.now()}`,
+      title: `${mcqQuiz.title} (Missed Questions)`,
+      questions: wrongQuestions.map((q, idx) => ({
+        ...q,
+        questionNumber: idx + 1,
+      })),
+    });
+    setMcqAnswers({});
+    setShowQuizResultPanel(false);
+  };
+
+  const handleDownloadMcqPdf = (mode: 'questions' | 'with_key') => {
+    if (!mcqQuiz) return;
+    const summary = computeMcqQuizSummary(mcqQuiz, mcqAnswers);
+    exportMcqQuizToPdf(mcqQuiz, mode, {
+      institutionName: config.header.institutionName,
+      resultSummary: summary.attempted > 0 ? summary : null,
+    });
+  };
+
   const handleHeaderAction = () => {
     if (!requireAuth('Please sign in with Google to continue.')) return;
+    if (activeTab === 'mcq-quiz') {
+      if (mcqQuiz) {
+        handleDownloadMcqPdf('with_key');
+      } else {
+        void handleGenerateMcqQuiz();
+      }
+      return;
+    }
     if (activeTab === 'checker') {
       if (checkedReport) {
         exportCheckedReportToPdf(checkedReport, config.header.institutionName);
@@ -620,15 +896,15 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[#F4F7FB] text-slate-900 gap-3">
-        <Loader2 className="w-6 h-6 animate-spin text-[#1D4ED8]" />
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#F3F6F5] text-slate-900 gap-3">
+        <Loader2 className="w-6 h-6 animate-spin text-[#0F766E]" />
         <p className="text-xs font-medium text-slate-600">Loading ParikshaPress...</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4F7FB] text-slate-900">
+    <div className="min-h-screen flex flex-col bg-[#F3F6F5] text-slate-900">
       <GoogleAuthModal
         isOpen={showAuthModal && !user}
         isSigningIn={isSigningIn}
@@ -639,15 +915,15 @@ export default function App() {
       />
 
       {/* Strict 3-Zone Top Bar */}
-      <header className="no-print bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between gap-8">
+      <header className="no-print bg-[#0D2622] border-b border-[#163B35] px-6 py-3 flex items-center justify-between gap-8">
         <a
           href="/"
-          className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+          className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
         >
-          Pariksha<span className="text-[#1D4ED8]">Press</span>
+          Pariksha<span className="text-[#5EEAD4]">Press</span>
         </a>
 
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
+        <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-teal-100/75">
           <button
             type="button"
             onClick={() => {
@@ -658,8 +934,8 @@ export default function App() {
             }}
             className={`transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
               activeTab === 'sources' || activeTab === 'blueprint' || activeTab === 'settings'
-                ? 'text-[#1D4ED8] border-[#1D4ED8]'
-                : 'border-transparent hover:text-slate-900'
+                ? 'text-white border-[#2DD4BF]'
+                : 'border-transparent hover:text-white'
             }`}
           >
             Create Paper
@@ -672,11 +948,25 @@ export default function App() {
             }}
             className={`transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
               activeTab === 'questions'
-                ? 'text-[#1D4ED8] border-[#1D4ED8]'
-                : 'border-transparent hover:text-slate-900'
+                ? 'text-white border-[#2DD4BF]'
+                : 'border-transparent hover:text-white'
             }`}
           >
             Edit Questions
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!requireAuth('Sign in with Google to generate and play MCQ quizzes.')) return;
+              setActiveTab('mcq-quiz');
+            }}
+            className={`transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
+              activeTab === 'mcq-quiz'
+                ? 'text-white border-[#2DD4BF]'
+                : 'border-transparent hover:text-white'
+            }`}
+          >
+            MCQ Quiz
           </button>
           <button
             type="button"
@@ -686,8 +976,8 @@ export default function App() {
             }}
             className={`transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
               activeTab === 'my-tests'
-                ? 'text-[#1D4ED8] border-[#1D4ED8]'
-                : 'border-transparent hover:text-slate-900'
+                ? 'text-white border-[#2DD4BF]'
+                : 'border-transparent hover:text-white'
             }`}
           >
             My Tests{savedTests.length > 0 ? ` (${savedTests.length})` : ''}
@@ -700,8 +990,8 @@ export default function App() {
             }}
             className={`transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
               activeTab === 'checker'
-                ? 'text-[#1D4ED8] border-[#1D4ED8]'
-                : 'border-transparent hover:text-slate-900'
+                ? 'text-white border-[#2DD4BF]'
+                : 'border-transparent hover:text-white'
             }`}
           >
             Check Paper
@@ -715,15 +1005,15 @@ export default function App() {
                 <img
                   src={user.photoURL}
                   alt={user.displayName || 'User'}
-                  className="w-6 h-6 rounded-full border border-slate-200 object-cover"
+                  className="w-6 h-6 rounded-full border border-teal-300/35 object-cover"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <span className="w-6 h-6 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-[11px] font-bold flex items-center justify-center">
+                <span className="w-6 h-6 rounded-full bg-[#134E4A] border border-[#2DD4BF]/40 text-[#5EEAD4] text-[11px] font-bold flex items-center justify-center">
                   {(user.displayName || user.email || 'U').charAt(0).toUpperCase()}
                 </span>
               )}
-              <span className="hidden sm:inline text-xs font-medium text-slate-700 max-w-[110px] truncate">
+              <span className="hidden sm:inline text-xs font-medium text-teal-50 max-w-[110px] truncate">
                 {user.displayName?.split(' ')[0] || user.email?.split('@')[0]}
               </span>
               <button
@@ -731,7 +1021,7 @@ export default function App() {
                 onClick={handleSignOut}
                 title="Sign out"
                 aria-label="Sign out"
-                className="p-1.5 rounded-md text-slate-400 hover:text-red-700 hover:bg-red-50 transition-colors"
+                className="p-1.5 rounded-md text-teal-200/75 hover:text-red-300 hover:bg-white/10 transition-colors"
               >
                 <LogOut className="w-3.5 h-3.5" />
               </button>
@@ -740,7 +1030,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => requireAuth('Sign in with Google to unlock all ParikshaPress features.')}
-              className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-800 hover:border-[#1D4ED8] hover:text-[#1D4ED8] transition-colors whitespace-nowrap shrink-0"
+              className="px-3 py-2 text-xs font-semibold rounded-lg border border-[#2DD4BF]/40 bg-[#134E4A]/75 text-white hover:bg-[#115E59] transition-colors whitespace-nowrap shrink-0"
             >
               Sign in
             </button>
@@ -749,47 +1039,59 @@ export default function App() {
           <button
             type="button"
             onClick={handleHeaderAction}
-            disabled={isGenerating || isChecking}
-            className="btn-primary px-4 py-2 text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 shadow-xs"
+            disabled={isGenerating || isChecking || isGeneratingQuiz}
+            className="bg-[#2DD4BF] hover:bg-[#5EEAD4] text-[#042F2E] px-4 py-2 text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 shadow-xs"
           >
-            {activeTab === 'checker'
-              ? checkedReport
-                ? 'Download Report PDF'
-                : 'Check Solved Paper'
-              : paper
-                ? 'Download B&W PDF'
-                : 'Generate Paper'}
+            {activeTab === 'mcq-quiz'
+              ? mcqQuiz
+                ? 'Download MCQs PDF'
+                : 'Generate MCQ Quiz'
+              : activeTab === 'checker'
+                ? checkedReport
+                  ? 'Download Report PDF'
+                  : 'Check Solved Paper'
+                : paper
+                  ? 'Download B&W PDF'
+                  : 'Generate Paper'}
           </button>
         </div>
       </header>
 
       {/* Mobile Pane Switcher */}
       <div
-        className="no-print lg:hidden bg-white border-b border-slate-200 px-4 py-2 flex items-center justify-between gap-3"
+        className="no-print lg:hidden bg-white border-b border-[#DCE4E1] px-4 py-2 flex items-center justify-between gap-3"
         onClickCapture={(e) => interceptUnauthenticatedInteraction(e)}
       >
-        <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md w-full">
+        <div className="flex items-center gap-1 p-0.5 bg-[#EEF3F1] rounded-md w-full">
           <button
             type="button"
             onClick={() => setMobilePane('studio')}
             className={`flex-1 py-1.5 text-xs font-medium rounded transition-colors ${
               mobilePane === 'studio'
-                ? 'bg-white text-[#1D4ED8] shadow-xs font-semibold'
+                ? 'bg-white text-[#0F766E] shadow-xs font-semibold'
                 : 'text-slate-600'
             }`}
           >
-            {activeTab === 'checker' ? 'Check Paper' : 'Configure Test'}
+            {activeTab === 'mcq-quiz'
+              ? 'Quiz Setup'
+              : activeTab === 'checker'
+                ? 'Check Paper'
+                : 'Configure Test'}
           </button>
           <button
             type="button"
             onClick={() => setMobilePane('preview')}
             className={`flex-1 py-1.5 text-xs font-medium rounded transition-colors ${
               mobilePane === 'preview'
-                ? 'bg-white text-[#1D4ED8] shadow-xs font-semibold'
+                ? 'bg-white text-[#0F766E] shadow-xs font-semibold'
                 : 'text-slate-600'
             }`}
           >
-            {activeTab === 'checker' ? 'Evaluation Sheet' : 'B&W Paper Preview'}
+            {activeTab === 'mcq-quiz'
+              ? 'Interactive Quiz'
+              : activeTab === 'checker'
+                ? 'Evaluation Sheet'
+                : 'B&W Paper Preview'}
           </button>
         </div>
       </div>
@@ -804,18 +1106,19 @@ export default function App() {
       >
         {/* Left Zone: Configuration, My Tests & Paper Checker */}
         <section
-          className={`no-print w-full lg:w-[490px] xl:w-[530px] shrink-0 flex flex-col bg-white border-r border-slate-200 min-h-0 ${
+          className={`no-print w-full lg:w-[490px] xl:w-[530px] shrink-0 flex flex-col bg-white border-r border-[#DCE4E1] min-h-0 ${
             mobilePane === 'preview' ? 'hidden lg:flex' : 'flex'
           }`}
         >
           {/* Mobile Full Tab Strip */}
-          <div className="md:hidden border-b border-slate-200 px-4 py-2 flex items-center gap-1.5 overflow-x-auto bg-slate-50">
+          <div className="md:hidden border-b border-[#DCE4E1] px-4 py-2 flex items-center gap-1.5 overflow-x-auto bg-[#F5F8F7]">
             {(
               [
                 ['sources', 'Photos'],
                 ['blueprint', 'Marks & Sec'],
                 ['settings', 'Setup'],
                 ['questions', 'Edit'],
+                ['mcq-quiz', 'MCQ Quiz'],
                 ['my-tests', `My Tests${savedTests.length ? ` (${savedTests.length})` : ''}`],
                 ['checker', 'Check'],
               ] as const
@@ -826,8 +1129,8 @@ export default function App() {
                 onClick={() => setActiveTab(key)}
                 className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors ${
                   activeTab === key
-                    ? 'bg-[#1D4ED8] text-white'
-                    : 'text-slate-700 hover:bg-slate-200/70'
+                    ? 'bg-[#0F766E] text-white'
+                    : 'text-slate-700 hover:bg-[#E2EBE8]'
                 }`}
               >
                 {label}
@@ -837,8 +1140,8 @@ export default function App() {
 
           {/* Clean 3-Step Segmented Switcher shown only in Create Paper flow on Desktop */}
           {(activeTab === 'sources' || activeTab === 'blueprint' || activeTab === 'settings') && (
-            <div className="hidden md:block border-b border-slate-200 px-5 py-2.5 bg-slate-50/80">
-              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-200/70 rounded-lg">
+            <div className="hidden md:block border-b border-[#DCE4E1] px-5 py-2.5 bg-[#F5F8F7]">
+              <div className="grid grid-cols-3 gap-1 p-1 bg-[#E5ECE9] rounded-lg">
                 {(
                   [
                     ['sources', '1. Source Photos'],
@@ -852,7 +1155,7 @@ export default function App() {
                     onClick={() => setActiveTab(key)}
                     className={`py-1.5 px-2 text-xs font-medium rounded-md transition-all whitespace-nowrap truncate ${
                       activeTab === key
-                        ? 'bg-white text-[#1D4ED8] shadow-xs font-semibold'
+                        ? 'bg-white text-[#0F766E] shadow-xs font-semibold'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -898,11 +1201,11 @@ export default function App() {
             {activeTab === 'settings' && (
               <div className="space-y-6">
                 <PaperSettingsPanel config={config} onChangeConfig={setConfig} />
-                <div className="pt-4 border-t border-slate-200 flex justify-end">
+                <div className="pt-4 border-t border-[#DCE4E1] flex justify-end">
                   <button
                     type="button"
                     onClick={handleResetDefaults}
-                    className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-[#1D4ED8] transition-colors"
+                    className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-[#0F766E] transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     Reset settings to default
@@ -926,11 +1229,33 @@ export default function App() {
                 savedTests={savedTests}
                 activeSavedTestId={activeSavedTestId}
                 currentPaper={paper}
-                onSaveCurrentPaper={handleSaveCurrentCopy}
+                isLoadingTests={isLoadingTests}
+                isSavingTest={isSavingTest}
+                syncError={testsSyncError}
+                saveFeedback={saveFeedback}
+                onRetrySync={() => {
+                  if (user) void syncUserTests(user);
+                }}
+                onSaveCurrentPaper={() => void handleSaveCurrentCopy()}
                 onLoadTest={handleLoadSavedTest}
                 onCheckWithTest={handleCheckWithSavedTest}
-                onDeleteTest={handleDeleteSavedTest}
+                onDeleteTest={(id) => void handleDeleteSavedTest(id)}
                 onGoToCreate={() => setActiveTab('sources')}
+              />
+            )}
+
+            {activeTab === 'mcq-quiz' && (
+              <McqQuizPanel
+                quizConfig={quizConfig}
+                onChangeQuizConfig={setQuizConfig}
+                images={images}
+                onChangeImages={setImages}
+                quiz={mcqQuiz}
+                answers={mcqAnswers}
+                onJumpToQuestion={handleJumpToMcqQuestion}
+                onFinishQuiz={handleFinishMcqQuiz}
+                onResetQuiz={handleRetakeMcqQuiz}
+                onDownloadPdf={handleDownloadMcqPdf}
               />
             )}
 
@@ -963,8 +1288,34 @@ export default function App() {
           </div>
 
           {/* Sticky Action Footer inside Left Panel */}
-          <div className="border-t border-slate-200 bg-slate-50 px-5 py-3.5 flex items-center justify-between gap-4">
-            {activeTab === 'checker' ? (
+          <div className="border-t border-[#DCE4E1] bg-[#F5F8F7] px-5 py-3.5 flex items-center justify-between gap-4">
+            {activeTab === 'mcq-quiz' ? (
+              <>
+                <div className="text-xs text-slate-600 font-mono-tabular">
+                  <strong className="text-[#0F766E]">{quizConfig.questionCount} MCQs</strong>
+                  <span className="mx-1.5 text-slate-400">·</span>
+                  <span>
+                    {Math.round(quizConfig.questionCount * quizConfig.marksPerQuestion * 100) / 100} Marks
+                  </span>
+                  <span className="mx-1.5 text-slate-400">·</span>
+                  <span>{images.length} Pics</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleGenerateMcqQuiz()}
+                  disabled={isGeneratingQuiz}
+                  className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 shadow-xs"
+                >
+                  {isGeneratingQuiz && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {isGeneratingQuiz
+                    ? 'Generating MCQs...'
+                    : mcqQuiz
+                      ? 'Regenerate Quiz'
+                      : 'Generate MCQ Quiz'}
+                </button>
+              </>
+            ) : activeTab === 'checker' ? (
               <>
                 <div className="text-xs text-slate-600 font-mono-tabular">
                   <span>{solvedImages.length} Solved Pics</span>
@@ -973,7 +1324,7 @@ export default function App() {
                   {checkedReport && (
                     <>
                       <span className="mx-1.5 text-slate-400">·</span>
-                      <strong className="text-[#1D4ED8]">
+                      <strong className="text-[#0F766E]">
                         {checkedReport.totalAwarded}/{checkedReport.totalMaxMarks}
                       </strong>
                     </>
@@ -997,7 +1348,7 @@ export default function App() {
             ) : (
               <>
                 <div className="text-xs text-slate-600 font-mono-tabular">
-                  <strong className="text-[#1D4ED8]">{configuredTotal} Marks</strong>
+                  <strong className="text-[#0F766E]">{configuredTotal} Marks</strong>
                   <span className="mx-1.5 text-slate-400">·</span>
                   <span>{config.sections.length} Sec</span>
                   <span className="mx-1.5 text-slate-400">·</span>
@@ -1024,13 +1375,27 @@ export default function App() {
           </div>
         </section>
 
-        {/* Right Zone: Live Black & White A4 Paper Preview / Evaluation Sheet */}
+        {/* Right Zone: Live Black & White A4 Paper Preview / Evaluation Sheet / MCQ Quiz */}
         <section
           className={`flex-1 flex flex-col min-w-0 min-h-0 ${
             mobilePane === 'studio' ? 'hidden lg:flex' : 'flex'
           }`}
         >
-          {activeTab === 'checker' ? (
+          {activeTab === 'mcq-quiz' ? (
+            <McqQuizStage
+              quiz={mcqQuiz}
+              answers={mcqAnswers}
+              showResultPanel={showQuizResultPanel}
+              isGenerating={isGeneratingQuiz}
+              resultSectionRef={quizResultRef}
+              onSelectOption={handleSelectMcqOption}
+              onFinishQuiz={handleFinishMcqQuiz}
+              onRetakeQuiz={handleRetakeMcqQuiz}
+              onRetryWrongOnly={handleRetryWrongMcqs}
+              onGenerateQuiz={() => void handleGenerateMcqQuiz()}
+              onDownloadPdf={handleDownloadMcqPdf}
+            />
+          ) : activeTab === 'checker' ? (
             <CheckedReportPreview
               config={config}
               report={checkedReport}

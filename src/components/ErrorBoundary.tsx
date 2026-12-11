@@ -28,8 +28,8 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F4F7FB] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4 text-center">
+        <div className="min-h-screen bg-[#F3F6F5] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white border border-[#DCE4E1] rounded-xl p-6 shadow-sm space-y-4 text-center">
             <h1 className="font-display text-lg font-bold text-slate-900">
               Something went wrong
             </h1>

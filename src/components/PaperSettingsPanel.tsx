@@ -185,7 +185,7 @@ export const PaperSettingsPanel: React.FC<PaperSettingsPanelProps> = ({
           <button
             type="button"
             onClick={addInstruction}
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#1D4ED8] hover:text-[#1E40AF] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#0F766E] hover:text-[#115E59] whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Line
@@ -313,7 +313,7 @@ export const PaperSettingsPanel: React.FC<PaperSettingsPanelProps> = ({
               onChange={(e) =>
                 updateHeader({ showCandidateFields: e.target.checked })
               }
-              className="rounded border-slate-300 accent-[#1D4ED8]"
+              className="rounded border-slate-300 accent-[#0F766E]"
             />
             Show Student Name / Roll No. / Section fill-in line
           </label>
@@ -325,7 +325,7 @@ export const PaperSettingsPanel: React.FC<PaperSettingsPanelProps> = ({
               onChange={(e) =>
                 updateLayout({ showMarksPerQuestion: e.target.checked })
               }
-              className="rounded border-slate-300 accent-[#1D4ED8]"
+              className="rounded border-slate-300 accent-[#0F766E]"
             />
             Show individual question marks on right margin (e.g., [2])
           </label>
@@ -337,7 +337,7 @@ export const PaperSettingsPanel: React.FC<PaperSettingsPanelProps> = ({
               onChange={(e) =>
                 updateLayout({ showAnswerLines: e.target.checked })
               }
-              className="rounded border-slate-300 accent-[#1D4ED8]"
+              className="rounded border-slate-300 accent-[#0F766E]"
             />
             Print blank ruled lines after descriptive questions (Worksheet mode)
           </label>
@@ -349,7 +349,7 @@ export const PaperSettingsPanel: React.FC<PaperSettingsPanelProps> = ({
               onChange={(e) =>
                 updateLayout({ includeAnswerKeyInPdf: e.target.checked })
               }
-              className="rounded border-slate-300 accent-[#1D4ED8]"
+              className="rounded border-slate-300 accent-[#0F766E]"
             />
             Append Answer Key &amp; Marking Scheme on final page of PDF
           </label>

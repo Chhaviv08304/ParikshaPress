@@ -166,4 +166,38 @@ export interface SavedTestRecord {
   paper: GeneratedExamPaper;
 }
 
+export interface McqQuizQuestion {
+  id: string;
+  questionNumber: number;
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  topic?: string;
+}
+
+export interface McqQuizConfig {
+  title: string;
+  subject: string;
+  questionCount: number;
+  marksPerQuestion: number;
+  negativeMarks: number;
+  difficulty: DifficultyLevel;
+  language: PaperLanguage;
+  topicFocus: string;
+}
+
+export interface GeneratedMcqQuiz {
+  id: string;
+  generatedAt: string;
+  title: string;
+  subject: string;
+  sourceSummary: string;
+  marksPerQuestion: number;
+  negativeMarks: number;
+  language: PaperLanguage;
+  questions: McqQuizQuestion[];
+}
+
+
 

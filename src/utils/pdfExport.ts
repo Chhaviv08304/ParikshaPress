@@ -1,5 +1,10 @@
 import { jsPDF } from 'jspdf';
-import type { ExamConfig, GeneratedExamPaper, GeneratedQuestion } from '../types/exam';
+import type {
+  ExamConfig,
+  GeneratedExamPaper,
+  GeneratedMcqQuiz,
+  GeneratedQuestion,
+} from '../types/exam';
 
 function containsNonLatinScript(text: string): boolean {
   // Check for characters outside basic Latin + Latin-1 Supplement + common punctuation
@@ -1033,5 +1038,411 @@ export function exportCheckedReportToPdf(
 
   const safeName = (report.studentName || 'Student').replace(/[^a-zA-Z0-9_-]+/g, '_');
   doc.save(`${safeName}_Checked_Report_BW.pdf`);
+}
+
+export interface McqPdfResultSummary {
+  score: number;
+  totalMarks: number;
+  attempted: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  percentage: number;
+  standing: string;
+  remarks: string;
+}
+
+export function exportMcqQuizToPdf(
+  quiz: GeneratedMcqQuiz,
+  mode: 'questions' | 'with_key' = 'questions',
+  options?: {
+    institutionName?: string;
+    resultSummary?: McqPdfResultSummary | null;
+  }
+): void {
+  const institutionName = options?.institutionName?.trim() || '';
+  const resultSummary = options?.resultSummary || null;
+  const totalMarks = Math.round(quiz.questions.length * quiz.marksPerQuestion * 100) / 100;
+
+  const allText = [
+    institutionName,
+    quiz.title,
+    quiz.subject,
+    quiz.sourceSummary,
+    resultSummary?.remarks || '',
+    resultSummary?.standing || '',
+    ...quiz.questions.flatMap((q) => [
+      q.prompt,
+      q.explanation,
+      q.topic || '',
+      ...q.options,
+    ]),
+  ].join(' ');
+
+  const needsCanvas = quiz.language !== 'English' || containsNonLatinScript(allText);
+  const safeTitle = (quiz.title || 'MCQ_Quiz')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .slice(0, 40);
+  const fileSuffix = mode === 'with_key' ? '_MCQs_AnswerKey' : '_MCQs';
+
+  if (needsCanvas) {
+    const scale = 2;
+    const pageW = 794;
+    const pageH = 1123;
+    const marginX = 54;
+    const marginTop = 52;
+    const marginBottom = 56;
+    const contentW = pageW - marginX * 2;
+    const fontStack = '"Source Serif 4", Georgia, "Noto Serif Devanagari", sans-serif';
+    const basePx = 13.5;
+
+    const canvases: HTMLCanvasElement[] = [];
+    let canvas!: HTMLCanvasElement;
+    let ctx!: CanvasRenderingContext2D;
+    let y = marginTop;
+
+    const newPage = () => {
+      canvas = document.createElement('canvas');
+      canvas.width = pageW * scale;
+      canvas.height = pageH * scale;
+      ctx = canvas.getContext('2d')!;
+      ctx.scale(scale, scale);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, pageW, pageH);
+      ctx.fillStyle = '#000000';
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(26, 26, pageW - 52, pageH - 52);
+      canvases.push(canvas);
+      y = marginTop;
+    };
+
+    const ensureSpace = (needed: number) => {
+      if (y + needed > pageH - marginBottom) newPage();
+    };
+
+    const drawWrapped = (
+      text: string,
+      x: number,
+      maxW: number,
+      px: number,
+      weight: 'normal' | 'bold' | 'italic' = 'normal',
+      lineH = 1.38
+    ) => {
+      const prefix = weight === 'italic' ? 'italic ' : weight === 'bold' ? 'bold ' : '';
+      const font = `${prefix}${px}px ${fontStack}`;
+      ctx.font = font;
+      const lines: string[] = [];
+      for (const para of text.split('\n')) {
+        let line = '';
+        for (const word of para.split(/\s+/)) {
+          const test = line ? `${line} ${word}` : word;
+          if (ctx.measureText(test).width > maxW && line) {
+            lines.push(line);
+            line = word;
+          } else {
+            line = test;
+          }
+        }
+        if (line) lines.push(line);
+      }
+      const step = px * lineH;
+      for (const l of lines) {
+        ensureSpace(step + 2);
+        ctx.font = font;
+        ctx.fillText(l, x, y);
+        y += step;
+      }
+    };
+
+    const drawHeader = (subtitle?: string) => {
+      newPage();
+      ctx.textAlign = 'center';
+      if (institutionName) {
+        ctx.font = `bold ${basePx + 4}px ${fontStack}`;
+        ctx.fillText(institutionName.toUpperCase(), pageW / 2, y);
+        y += 22;
+      }
+      ctx.font = `bold ${basePx + 2}px ${fontStack}`;
+      ctx.fillText(subtitle || quiz.title || 'MCQ Practice Quiz', pageW / 2, y);
+      y += 20;
+
+      ctx.textAlign = 'left';
+      ctx.font = `${basePx - 0.5}px ${fontStack}`;
+      ctx.fillText(
+        `Subject: ${quiz.subject || 'General'}   |   Questions: ${quiz.questions.length} MCQs`,
+        marginX,
+        y
+      );
+      ctx.textAlign = 'right';
+      const negTxt = quiz.negativeMarks > 0 ? `  |  Neg: -${quiz.negativeMarks}` : '';
+      ctx.fillText(`Max Marks: ${totalMarks}${negTxt}`, pageW - marginX, y);
+      ctx.textAlign = 'left';
+      y += 10;
+
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(marginX, y);
+      ctx.lineTo(pageW - marginX, y);
+      ctx.stroke();
+      y += 18;
+    };
+
+    drawHeader();
+
+    const letters = ['(a)', '(b)', '(c)', '(d)'];
+    for (const q of quiz.questions) {
+      ensureSpace(64);
+      const qLabel = `Q${q.questionNumber}. `;
+      ctx.font = `bold ${basePx}px ${fontStack}`;
+      const qLabelW = ctx.measureText(qLabel).width;
+      ctx.textAlign = 'right';
+      ctx.fillText(`[${quiz.marksPerQuestion}]`, pageW - marginX, y);
+      ctx.textAlign = 'left';
+      ctx.fillText(qLabel, marginX, y);
+      drawWrapped(q.prompt, marginX + qLabelW, contentW - qLabelW - 42, basePx, 'normal');
+
+      q.options.forEach((opt, i) => {
+        drawWrapped(
+          `${letters[i] || `(${i + 1})`} ${opt}`,
+          marginX + qLabelW + 6,
+          contentW - qLabelW - 14,
+          basePx - 0.5,
+          'normal'
+        );
+      });
+      y += 10;
+    }
+
+    if (mode === 'with_key') {
+      drawHeader(`${quiz.title || 'MCQ Quiz'} — ANSWER KEY & EXPLANATIONS`);
+
+      if (resultSummary && resultSummary.attempted > 0) {
+        ensureSpace(72);
+        drawWrapped(
+          `Quiz Score: ${resultSummary.score} / ${resultSummary.totalMarks} (${resultSummary.percentage}%) — ${resultSummary.standing}`,
+          marginX,
+          contentW,
+          basePx,
+          'bold'
+        );
+        drawWrapped(
+          `Attempted: ${resultSummary.attempted}/${quiz.questions.length}   |   Correct: ${resultSummary.correct}   |   Wrong: ${resultSummary.wrong}   |   Skipped: ${resultSummary.skipped}`,
+          marginX,
+          contentW,
+          basePx - 1,
+          'normal'
+        );
+        drawWrapped(`Remarks: ${resultSummary.remarks}`, marginX, contentW, basePx - 0.5, 'italic');
+        y += 12;
+      }
+
+      for (const q of quiz.questions) {
+        ensureSpace(40);
+        const ansLetter = String.fromCharCode(65 + q.correctIndex);
+        const ansText = q.options[q.correctIndex] || '';
+        drawWrapped(
+          `Q${q.questionNumber}. (${ansLetter}) ${ansText}`,
+          marginX,
+          contentW,
+          basePx - 0.5,
+          'bold'
+        );
+        if (q.explanation) {
+          drawWrapped(`Explanation: ${q.explanation}`, marginX + 10, contentW - 10, basePx - 1, 'normal');
+        }
+        y += 6;
+      }
+    }
+
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    canvases.forEach((c, idx) => {
+      if (idx > 0) doc.addPage();
+      const cCtx = c.getContext('2d')!;
+      cCtx.save();
+      cCtx.scale(scale, scale);
+      cCtx.font = `11px ${fontStack}`;
+      cCtx.fillStyle = '#000000';
+      cCtx.textAlign = 'right';
+      cCtx.fillText(`Page ${idx + 1} of ${canvases.length}`, pageW - marginX, pageH - 34);
+      cCtx.restore();
+      doc.addImage(c.toDataURL('image/jpeg', 0.96), 'JPEG', 0, 0, 210, 297);
+    });
+
+    doc.save(`${safeTitle}${fileSuffix}_BW.pdf`);
+    return;
+  }
+
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = 210;
+  const pageH = 297;
+  const marginX = 16;
+  const contentW = pageW - marginX * 2;
+  let y = 16;
+
+  const drawFrame = () => {
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.35);
+    doc.rect(9, 9, pageW - 18, pageH - 18);
+  };
+
+  const ensureSpace = (mm: number) => {
+    if (y + mm > pageH - 16) {
+      doc.addPage();
+      drawFrame();
+      y = 16;
+    }
+  };
+
+  const writeLines = (
+    text: string,
+    x: number,
+    maxW: number,
+    size: number,
+    style: 'normal' | 'bold' | 'italic' = 'normal',
+    lineFactor = 1.35
+  ) => {
+    doc.setFont('times', style);
+    doc.setFontSize(size);
+    doc.setTextColor(0, 0, 0);
+    const lines = doc.splitTextToSize(sanitizeForWinAnsi(text), maxW) as string[];
+    const step = size * 0.352778 * lineFactor;
+    for (const line of lines) {
+      ensureSpace(step + 1);
+      doc.text(line, x, y);
+      y += step;
+    }
+  };
+
+  const drawHeader = (subtitle?: string) => {
+    drawFrame();
+    doc.setTextColor(0, 0, 0);
+    if (institutionName) {
+      doc.setFont('times', 'bold');
+      doc.setFontSize(14);
+      doc.text(sanitizeForWinAnsi(institutionName.toUpperCase()), pageW / 2, y, { align: 'center' });
+      y += 6;
+    }
+    doc.setFont('times', 'bold');
+    doc.setFontSize(12);
+    doc.text(sanitizeForWinAnsi(subtitle || quiz.title || 'MCQ Practice Quiz'), pageW / 2, y, {
+      align: 'center',
+    });
+    y += 5.5;
+
+    doc.setFont('times', 'normal');
+    doc.setFontSize(10);
+    doc.text(
+      sanitizeForWinAnsi(`Subject: ${quiz.subject || 'General'}   |   Total MCQs: ${quiz.questions.length}`),
+      marginX,
+      y
+    );
+    const negTxt = quiz.negativeMarks > 0 ? `   |   Negative: -${quiz.negativeMarks}` : '';
+    doc.text(sanitizeForWinAnsi(`Max Marks: ${totalMarks}${negTxt}`), pageW - marginX, y, {
+      align: 'right',
+    });
+    y += 3;
+    doc.setLineWidth(0.5);
+    doc.line(marginX, y, pageW - marginX, y);
+    y += 5.5;
+  };
+
+  drawHeader();
+
+  const letters = ['(a)', '(b)', '(c)', '(d)'];
+  for (const q of quiz.questions) {
+    ensureSpace(16);
+    const qNumStr = `Q${q.questionNumber}. `;
+    doc.setFont('times', 'bold');
+    doc.setFontSize(10.5);
+    const qNumW = doc.getTextWidth(qNumStr);
+    const startY = y;
+    doc.text(qNumStr, marginX, startY);
+    doc.setFontSize(10);
+    doc.text(`[${quiz.marksPerQuestion}]`, pageW - marginX, startY, { align: 'right' });
+
+    writeLines(q.prompt, marginX + qNumW, contentW - qNumW - 14, 10.5, 'normal', 1.35);
+
+    if (q.options.every((o) => o.length < 36)) {
+      const colW = (contentW - qNumW - 6) / 2;
+      for (let i = 0; i < q.options.length; i += 2) {
+        ensureSpace(5.5);
+        doc.setFont('times', 'normal');
+        doc.setFontSize(10);
+        const leftOpt = sanitizeForWinAnsi(`${letters[i] || ''} ${q.options[i]}`);
+        const rightOpt = q.options[i + 1]
+          ? sanitizeForWinAnsi(`${letters[i + 1] || ''} ${q.options[i + 1]}`)
+          : '';
+        doc.text(leftOpt, marginX + qNumW, y, { maxWidth: colW });
+        if (rightOpt) {
+          doc.text(rightOpt, marginX + qNumW + colW + 4, y, { maxWidth: colW });
+        }
+        y += 4.8;
+      }
+    } else {
+      q.options.forEach((opt, i) => {
+        writeLines(
+          `${letters[i] || `(${i + 1})`} ${opt}`,
+          marginX + qNumW,
+          contentW - qNumW - 4,
+          10,
+          'normal',
+          1.28
+        );
+      });
+    }
+    y += 2.5;
+  }
+
+  if (mode === 'with_key') {
+    doc.addPage();
+    y = 16;
+    drawHeader(`${quiz.title || 'MCQ Quiz'} — ANSWER KEY & EXPLANATIONS`);
+
+    if (resultSummary && resultSummary.attempted > 0) {
+      ensureSpace(20);
+      writeLines(
+        `Quiz Score: ${resultSummary.score} / ${resultSummary.totalMarks} (${resultSummary.percentage}%) — ${resultSummary.standing}`,
+        marginX,
+        contentW,
+        10.5,
+        'bold'
+      );
+      writeLines(
+        `Attempted: ${resultSummary.attempted}/${quiz.questions.length}   |   Correct: ${resultSummary.correct}   |   Wrong: ${resultSummary.wrong}   |   Skipped: ${resultSummary.skipped}`,
+        marginX,
+        contentW,
+        9.5,
+        'normal'
+      );
+      writeLines(`Remarks: ${resultSummary.remarks}`, marginX, contentW, 9.5, 'italic');
+      y += 2;
+      doc.setLineWidth(0.25);
+      doc.line(marginX, y, pageW - marginX, y);
+      y += 5;
+    }
+
+    for (const q of quiz.questions) {
+      ensureSpace(12);
+      const ansLetter = String.fromCharCode(65 + q.correctIndex);
+      const ansText = q.options[q.correctIndex] || '';
+      writeLines(`Q${q.questionNumber}. (${ansLetter}) ${ansText}`, marginX, contentW, 10, 'bold');
+      if (q.explanation) {
+        writeLines(`Explanation: ${q.explanation}`, marginX + 4, contentW - 4, 9.5, 'normal', 1.3);
+      }
+      y += 1.5;
+    }
+  }
+
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setFont('times', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(0, 0, 0);
+    doc.text(`Page ${p} of ${totalPages}`, pageW - marginX, pageH - 11, { align: 'right' });
+  }
+
+  doc.save(`${safeTitle}${fileSuffix}_BW.pdf`);
 }
 

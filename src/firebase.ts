@@ -94,18 +94,27 @@ async function testConnection() {
 
 void testConnection();
 
+const ensuredProfileUids = new Set<string>();
+const writeQueueByTestId = new Map<string, Promise<void>>();
+
 export async function signInWithGoogle(): Promise<User> {
   const result = await signInWithPopup(auth, googleProvider);
   return result.user;
 }
 
 export async function signOutUser(): Promise<void> {
+  ensuredProfileUids.clear();
   await signOut(auth);
 }
 
 function stripUndefinedDeep<T>(value: T): T {
   if (Array.isArray(value)) {
-    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (typeof value === 'number') {
+    return (Number.isFinite(value) ? value : 0) as unknown as T;
   }
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {};
@@ -120,11 +129,46 @@ function stripUndefinedDeep<T>(value: T): T {
 }
 
 function clampStr(val: string | null | undefined, max: number, fallback = ''): string {
-  const raw = (val ?? fallback).trim();
+  const trimmed = typeof val === 'string' ? val.trim() : '';
+  const raw = trimmed.length > 0 ? trimmed : fallback.trim();
   return raw.length > max ? raw.slice(0, max) : raw;
 }
 
-export async function ensureUserProfile(user: User): Promise<void> {
+export function sanitizeTestId(rawId: string | null | undefined): string {
+  const cleaned = String(rawId || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 128);
+  return cleaned || `test-${Date.now()}`;
+}
+
+export function getReadableFirestoreError(error: unknown, fallback: string): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  try {
+    const parsed = JSON.parse(raw) as { error?: string };
+    if (parsed?.error) {
+      if (parsed.error.includes('permission-denied') || parsed.error.includes('Missing or insufficient permissions')) {
+        return 'Permission denied while saving to cloud. Please sign out and sign in with Google again.';
+      }
+      if (parsed.error.includes('Quota exceeded') || parsed.error.includes('resource-exhausted')) {
+        return 'Daily database quota reached. Please try again later.';
+      }
+      if (parsed.error.includes('offline') || parsed.error.includes('unavailable')) {
+        return 'Cannot reach cloud database right now. Check your internet connection and retry.';
+      }
+      return parsed.error;
+    }
+  } catch {
+    // Non-JSON error message
+  }
+  return raw || fallback;
+}
+
+export async function ensureUserProfile(user: User, force = false): Promise<void> {
+  if (!force && ensuredProfileUids.has(user.uid)) {
+    return;
+  }
   const path = `users/${user.uid}`;
   const ref = doc(db, 'users', user.uid);
   const displayName = clampStr(user.displayName || user.email?.split('@')[0], 120, 'Teacher');
@@ -159,7 +203,9 @@ export async function ensureUserProfile(user: User): Promise<void> {
       }
       await updateDoc(ref, updatePayload);
     }
+    ensuredProfileUids.add(user.uid);
   } catch (error) {
+    ensuredProfileUids.delete(user.uid);
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -196,12 +242,12 @@ export async function fetchUserTests(uid: string): Promise<SavedTestRecord[]> {
   }
 }
 
-export async function saveTestToFirestore(
+async function performSaveTestToFirestore(
   user: User,
   record: SavedTestRecord
 ): Promise<void> {
   await ensureUserProfile(user);
-  const safeId = record.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+  const safeId = sanitizeTestId(record.id);
   const path = `users/${user.uid}/tests/${safeId}`;
   const ref = doc(db, 'users', user.uid, 'tests', safeId);
 
@@ -249,11 +295,32 @@ export async function saveTestToFirestore(
   }
 }
 
+export async function saveTestToFirestore(
+  user: User,
+  record: SavedTestRecord
+): Promise<void> {
+  const safeId = sanitizeTestId(record.id);
+  const queueKey = `${user.uid}:${safeId}`;
+  const previous = writeQueueByTestId.get(queueKey) || Promise.resolve();
+  const next = previous
+    .catch(() => undefined)
+    .then(() => performSaveTestToFirestore(user, record));
+
+  writeQueueByTestId.set(queueKey, next);
+  try {
+    await next;
+  } finally {
+    if (writeQueueByTestId.get(queueKey) === next) {
+      writeQueueByTestId.delete(queueKey);
+    }
+  }
+}
+
 export async function deleteTestFromFirestore(
   uid: string,
   testId: string
 ): Promise<void> {
-  const safeId = testId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+  const safeId = sanitizeTestId(testId);
   const path = `users/${uid}/tests/${safeId}`;
   try {
     await deleteDoc(doc(db, 'users', uid, 'tests', safeId));

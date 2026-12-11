@@ -6,6 +6,10 @@ import {
   FileCheck,
   Trash2,
   BookmarkPlus,
+  Loader2,
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 import type { GeneratedExamPaper, SavedTestRecord } from '../types/exam';
 import { exportExamToPdf } from '../utils/pdfExport';
@@ -14,6 +18,11 @@ interface MyTestsPanelProps {
   savedTests: SavedTestRecord[];
   activeSavedTestId: string | null;
   currentPaper: GeneratedExamPaper | null;
+  isLoadingTests: boolean;
+  isSavingTest: boolean;
+  syncError: string | null;
+  saveFeedback: string | null;
+  onRetrySync: () => void;
   onSaveCurrentPaper: () => void;
   onLoadTest: (record: SavedTestRecord) => void;
   onCheckWithTest: (record: SavedTestRecord) => void;
@@ -25,6 +34,11 @@ export const MyTestsPanel: React.FC<MyTestsPanelProps> = ({
   savedTests,
   activeSavedTestId,
   currentPaper,
+  isLoadingTests,
+  isSavingTest,
+  syncError,
+  saveFeedback,
+  onRetrySync,
   onSaveCurrentPaper,
   onLoadTest,
   onCheckWithTest,
@@ -72,13 +86,42 @@ export const MyTestsPanel: React.FC<MyTestsPanelProps> = ({
           <button
             type="button"
             onClick={onSaveCurrentPaper}
-            className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
+            disabled={isSavingTest}
+            className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 shadow-xs"
           >
-            <BookmarkPlus className="w-3.5 h-3.5" />
-            Save Current Copy
+            {isSavingTest ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <BookmarkPlus className="w-3.5 h-3.5" />
+            )}
+            {isSavingTest ? 'Saving...' : 'Save Current Copy'}
           </button>
         )}
       </div>
+
+      {syncError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2 text-xs text-red-900">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <span>{syncError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onRetrySync}
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded border border-red-300 bg-white text-red-800 hover:bg-red-100 whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className="w-3 h-3" />
+            Retry
+          </button>
+        </div>
+      )}
+
+      {saveFeedback && !syncError && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 flex items-center gap-2 text-xs text-emerald-900">
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          <span>{saveFeedback}</span>
+        </div>
+      )}
 
       {savedTests.length > 0 && (
         <div className="relative">
@@ -93,7 +136,14 @@ export const MyTestsPanel: React.FC<MyTestsPanelProps> = ({
         </div>
       )}
 
-      {savedTests.length === 0 ? (
+      {isLoadingTests && savedTests.length === 0 ? (
+        <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-8 text-center space-y-2">
+          <Loader2 className="w-5 h-5 animate-spin text-[#0F766E] mx-auto" />
+          <p className="text-xs font-medium text-slate-600">
+            Loading your saved tests...
+          </p>
+        </div>
+      ) : savedTests.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/80 p-8 text-center space-y-3">
           <p className="text-sm font-semibold text-slate-900">
             No saved tests yet
@@ -122,8 +172,8 @@ export const MyTestsPanel: React.FC<MyTestsPanelProps> = ({
                 key={item.id}
                 className={`rounded-lg border p-3.5 space-y-3 transition-colors ${
                   isActive
-                    ? 'border-[#1D4ED8] bg-[#F8FAFF]'
-                    : 'border-slate-200 bg-white'
+                    ? 'border-[#0F766E] bg-[#F0FDFA]/60'
+                    : 'border-[#DCE4E1] bg-white'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -133,7 +183,7 @@ export const MyTestsPanel: React.FC<MyTestsPanelProps> = ({
                         {item.title || 'Untitled Test'}
                       </h3>
                       {isActive && (
-                        <span className="text-[11px] font-semibold text-[#1D4ED8] shrink-0">
+                        <span className="text-[11px] font-semibold text-[#0F766E] shrink-0">
                           · Open
                         </span>
                       )}
@@ -175,7 +225,7 @@ export const MyTestsPanel: React.FC<MyTestsPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => onLoadTest(item)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 bg-white text-slate-800 hover:border-[#1D4ED8] hover:text-[#1D4ED8] transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-[#DCE4E1] bg-white text-slate-800 hover:border-[#0F766E] hover:text-[#0F766E] transition-colors whitespace-nowrap shrink-0"
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
                     Open &amp; Edit
@@ -192,7 +242,7 @@ export const MyTestsPanel: React.FC<MyTestsPanelProps> = ({
                           : 'paper'
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 bg-white text-slate-800 hover:border-[#1D4ED8] hover:text-[#1D4ED8] transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-[#DCE4E1] bg-white text-slate-800 hover:border-[#0F766E] hover:text-[#0F766E] transition-colors whitespace-nowrap shrink-0"
                   >
                     <Download className="w-3.5 h-3.5" />
                     B&amp;W PDF

@@ -191,8 +191,8 @@ export const PaperCheckerPanel: React.FC<PaperCheckerPanelProps> = ({
             onClick={() => onChangeUseSavedTest(true)}
             className={`text-left p-3 rounded-lg border transition-colors ${
               useSavedTest && hasSavedTests
-                ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white shadow-xs'
-                : 'border-slate-200 bg-white text-slate-800 hover:border-[#1D4ED8]/60 disabled:opacity-45 disabled:cursor-not-allowed'
+                ? 'border-[#0F766E] bg-[#0F766E] text-white shadow-xs'
+                : 'border-[#DCE4E1] bg-white text-slate-800 hover:border-[#0F766E]/60 disabled:opacity-45 disabled:cursor-not-allowed'
             }`}
           >
             <div className="flex items-center gap-1.5 text-xs font-semibold">
@@ -201,7 +201,7 @@ export const PaperCheckerPanel: React.FC<PaperCheckerPanelProps> = ({
             </div>
             <p
               className={`text-[11px] mt-1 ${
-                useSavedTest && hasSavedTests ? 'text-blue-100' : 'text-slate-500'
+                useSavedTest && hasSavedTests ? 'text-teal-100' : 'text-slate-500'
               }`}
             >
               {hasSavedTests
@@ -215,14 +215,14 @@ export const PaperCheckerPanel: React.FC<PaperCheckerPanelProps> = ({
             onClick={() => onChangeUseSavedTest(false)}
             className={`text-left p-3 rounded-lg border transition-colors ${
               !useSavedTest || !hasSavedTests
-                ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white shadow-xs'
-                : 'border-slate-200 bg-white text-slate-800 hover:border-[#1D4ED8]/60'
+                ? 'border-[#0F766E] bg-[#0F766E] text-white shadow-xs'
+                : 'border-[#DCE4E1] bg-white text-slate-800 hover:border-[#0F766E]/60'
             }`}
           >
             <div className="text-xs font-semibold">Upload External Test</div>
             <p
               className={`text-[11px] mt-1 ${
-                !useSavedTest || !hasSavedTests ? 'text-blue-100' : 'text-slate-500'
+                !useSavedTest || !hasSavedTests ? 'text-teal-100' : 'text-slate-500'
               }`}
             >
               Upload any external question paper &amp; solved sheet photos
@@ -231,7 +231,7 @@ export const PaperCheckerPanel: React.FC<PaperCheckerPanelProps> = ({
         </div>
 
         {useSavedTest && hasSavedTests && (
-          <div className="rounded-lg border border-[#BFDBFE] bg-[#F8FAFF] p-3 space-y-2">
+          <div className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA]/70 p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="saved-test-select"
@@ -242,7 +242,7 @@ export const PaperCheckerPanel: React.FC<PaperCheckerPanelProps> = ({
               <button
                 type="button"
                 onClick={onGoToMyTests}
-                className="text-[11px] font-medium text-[#1D4ED8] hover:text-[#1E40AF] hover:underline whitespace-nowrap shrink-0"
+                className="text-[11px] font-medium text-[#0F766E] hover:text-[#115E59] hover:underline whitespace-nowrap shrink-0"
               >
                 Browse My Tests
               </button>
@@ -324,11 +324,11 @@ export const PaperCheckerPanel: React.FC<PaperCheckerPanelProps> = ({
           }}
           className={`border border-dashed rounded-lg p-5 text-center cursor-pointer transition-colors ${
             isDragging
-              ? 'border-[#1D4ED8] bg-[#EFF6FF]'
-              : 'border-slate-300 bg-slate-50/70 hover:border-[#1D4ED8]/70 hover:bg-[#EFF6FF]/40'
+              ? 'border-[#0F766E] bg-[#F0FDFA]'
+              : 'border-slate-300 bg-[#F7FAF9] hover:border-[#0F766E]/70 hover:bg-[#F0FDFA]/50'
           }`}
         >
-          <div className="mx-auto w-9 h-9 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] flex items-center justify-center mb-2 text-[#1D4ED8]">
+          <div className="mx-auto w-9 h-9 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] flex items-center justify-center mb-2 text-[#0F766E]">
             <Upload className="w-4 h-4" />
           </div>
           <p className="text-xs font-medium text-slate-900">
@@ -378,7 +378,7 @@ export const PaperCheckerPanel: React.FC<PaperCheckerPanelProps> = ({
                     onClick={() => moveSolved(idx, -1)}
                     disabled={idx === 0}
                     aria-label="Move sheet up"
-                    className="p-1 rounded text-slate-500 hover:text-[#1D4ED8] disabled:opacity-30"
+                    className="p-1 rounded text-slate-500 hover:text-[#0F766E] disabled:opacity-30"
                   >
                     <ArrowUp className="w-3.5 h-3.5" />
                   </button>
@@ -387,7 +387,7 @@ export const PaperCheckerPanel: React.FC<PaperCheckerPanelProps> = ({
                     onClick={() => moveSolved(idx, 1)}
                     disabled={idx === solvedImages.length - 1}
                     aria-label="Move sheet down"
-                    className="p-1 rounded text-slate-500 hover:text-[#1D4ED8] disabled:opacity-30"
+                    className="p-1 rounded text-slate-500 hover:text-[#0F766E] disabled:opacity-30"
                   >
                     <ArrowDown className="w-3.5 h-3.5" />
                   </button>
@@ -431,7 +431,7 @@ export const PaperCheckerPanel: React.FC<PaperCheckerPanelProps> = ({
             <button
               type="button"
               onClick={() => refInputRef.current?.click()}
-              className="text-xs font-medium text-[#1D4ED8] hover:text-[#1E40AF] hover:underline whitespace-nowrap shrink-0"
+              className="text-xs font-medium text-[#0F766E] hover:text-[#115E59] hover:underline whitespace-nowrap shrink-0"
             >
               + Add Reference Pics
             </button>
@@ -571,7 +571,7 @@ export const PaperCheckerPanel: React.FC<PaperCheckerPanelProps> = ({
             <h3 className="text-sm font-semibold text-slate-900">
               Teacher Marks Review &amp; Adjustments
             </h3>
-            <span className="text-xs font-mono-tabular font-semibold text-[#1D4ED8]">
+            <span className="text-xs font-mono-tabular font-semibold text-[#0F766E]">
               {report.totalAwarded} / {report.totalMaxMarks}
             </span>
           </div>

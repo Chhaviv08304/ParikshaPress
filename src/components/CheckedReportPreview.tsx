@@ -22,7 +22,7 @@ export const CheckedReportPreview: React.FC<CheckedReportPreviewProps> = ({
   return (
     <div className="flex flex-col h-full">
       {/* Toolbar */}
-      <div className="no-print flex items-center justify-between gap-3 px-5 py-2.5 bg-white border-b border-slate-200">
+      <div className="no-print flex items-center justify-between gap-3 px-5 py-2.5 bg-white border-b border-[#DCE4E1]">
         <div className="text-xs font-medium text-slate-700">
           Checked Evaluation Sheet · Black &amp; White A4
         </div>
@@ -32,7 +32,7 @@ export const CheckedReportPreview: React.FC<CheckedReportPreviewProps> = ({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#1D4ED8] hover:text-[#1D4ED8] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-[#DCE4E1] bg-white text-slate-700 hover:border-[#0F766E] hover:text-[#0F766E] transition-colors whitespace-nowrap shrink-0"
             >
               <Printer className="w-3.5 h-3.5" />
               Print

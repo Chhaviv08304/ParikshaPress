@@ -163,7 +163,7 @@ export const QuestionEditor: React.FC<QuestionEditorProps> = ({
           <h2 className="text-base font-semibold text-slate-900">
             Edit Questions &amp; Answer Key
           </h2>
-          <span className="text-xs font-mono-tabular font-semibold text-[#1D4ED8]">
+          <span className="text-xs font-mono-tabular font-semibold text-[#0F766E]">
             {paper.totalMarks} Marks Total
           </span>
         </div>
@@ -188,7 +188,7 @@ export const QuestionEditor: React.FC<QuestionEditorProps> = ({
             <button
               type="button"
               onClick={() => addManualQuestion(section)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-slate-200 bg-white text-slate-700 hover:border-[#1D4ED8] hover:text-[#1D4ED8] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-[#DCE4E1] bg-white text-slate-700 hover:border-[#0F766E] hover:text-[#0F766E] transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-3 h-3" />
               Add Q
@@ -208,7 +208,7 @@ export const QuestionEditor: React.FC<QuestionEditorProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono-tabular font-semibold text-[#1D4ED8]">
+                      <span className="text-xs font-mono-tabular font-semibold text-[#0F766E]">
                         Q{q.questionNumber}
                       </span>
                       <span className="text-xs text-slate-400">·</span>
@@ -234,7 +234,7 @@ export const QuestionEditor: React.FC<QuestionEditorProps> = ({
                         onClick={() => moveQuestion(section.id, qIdx, -1)}
                         disabled={qIdx === 0}
                         aria-label="Move question up"
-                        className="p-1 rounded text-slate-500 hover:text-[#1D4ED8] hover:bg-slate-100 disabled:opacity-30"
+                        className="p-1 rounded text-slate-500 hover:text-[#0F766E] hover:bg-[#F0FDFA] disabled:opacity-30"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
                       </button>
@@ -243,7 +243,7 @@ export const QuestionEditor: React.FC<QuestionEditorProps> = ({
                         onClick={() => moveQuestion(section.id, qIdx, 1)}
                         disabled={qIdx === section.questions.length - 1}
                         aria-label="Move question down"
-                        className="p-1 rounded text-slate-500 hover:text-[#1D4ED8] hover:bg-slate-100 disabled:opacity-30"
+                        className="p-1 rounded text-slate-500 hover:text-[#0F766E] hover:bg-[#F0FDFA] disabled:opacity-30"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
@@ -255,7 +255,7 @@ export const QuestionEditor: React.FC<QuestionEditorProps> = ({
                         }}
                         disabled={isRegenBusy}
                         title="Regenerate this question with Gemini"
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-slate-200 text-slate-700 hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:opacity-50 whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-[#DCE4E1] text-slate-700 hover:border-[#0F766E] hover:text-[#0F766E] disabled:opacity-50 whitespace-nowrap shrink-0"
                       >
                         <RefreshCw
                           className={`w-3 h-3 ${isRegenBusy ? 'animate-spin' : ''}`}
@@ -274,7 +274,7 @@ export const QuestionEditor: React.FC<QuestionEditorProps> = ({
                   </div>
 
                   {isRegenOpen && (
-                    <div className="flex items-center gap-2 p-2 rounded bg-[#EFF6FF]/60 border border-[#BFDBFE]">
+                    <div className="flex items-center gap-2 p-2 rounded bg-[#F0FDFA]/70 border border-[#99F6E4]">
                       <input
                         type="text"
                         value={regenInstruction}
@@ -398,7 +398,7 @@ export const QuestionEditor: React.FC<QuestionEditorProps> = ({
                     <button
                       type="button"
                       onClick={() => toggleAnswer(q.id)}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1D4ED8] hover:text-[#1E40AF]"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0F766E] hover:text-[#115E59]"
                     >
                       {showAns ? (
                         <ChevronDown className="w-3.5 h-3.5" />

@@ -7,16 +7,16 @@
     --font-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-    --app-canvas: #F4F7FB;
+    --app-canvas: #F3F6F5;
     --app-surface: #FFFFFF;
-    --app-subtle: #F1F5F9;
-    --app-border: #E2E8F0;
+    --app-subtle: #EEF3F1;
+    --app-border: #DCE4E1;
     --app-ink: #0F172A;
     --app-muted: #475569;
-    --app-accent: #1D4ED8;
-    --app-accent-hover: #1E40AF;
-    --app-accent-soft: #EFF6FF;
-    --app-accent-border: #BFDBFE;
+    --app-accent: #0F766E;
+    --app-accent-hover: #115E59;
+    --app-accent-soft: #F0FDFA;
+    --app-accent-border: #99F6E4;
   }
 
   body {
@@ -38,7 +38,7 @@
   textarea:focus {
     outline: none;
     border-color: var(--app-accent);
-    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+    box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
   }
 }
 
@@ -60,8 +60,8 @@
 }
 
 .drafting-desk {
-  background-color: #E8EEF5;
-  background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+  background-color: #E5ECE9;
+  background-image: radial-gradient(#C5D2CD 1px, transparent 1px);
   background-size: 20px 20px;
 }
 

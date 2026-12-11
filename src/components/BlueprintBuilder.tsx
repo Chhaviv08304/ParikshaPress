@@ -119,8 +119,8 @@ export const BlueprintBuilder: React.FC<BlueprintBuilderProps> = ({
               onClick={() => onChangeTargetTotalMarks(m)}
               className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 font-mono-tabular ${
                 targetTotalMarks === m
-                  ? 'bg-[#1D4ED8] text-white border-[#1D4ED8] shadow-xs'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-[#1D4ED8] hover:text-[#1D4ED8]'
+                  ? 'bg-[#0F766E] text-white border-[#0F766E] shadow-xs'
+                  : 'bg-white text-slate-700 border-[#DCE4E1] hover:border-[#0F766E] hover:text-[#0F766E]'
               }`}
             >
               {m} Marks
@@ -153,10 +153,10 @@ export const BlueprintBuilder: React.FC<BlueprintBuilderProps> = ({
                 key={preset.id}
                 type="button"
                 onClick={() => onApplyPreset(preset.id)}
-                className="text-left p-2.5 rounded-lg border border-slate-200 bg-white hover:border-[#1D4ED8] hover:bg-[#F8FAFF] transition-colors group"
+                className="text-left p-2.5 rounded-lg border border-[#DCE4E1] bg-white hover:border-[#0F766E] hover:bg-[#F0FDFA]/50 transition-colors group"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-900 group-hover:text-[#1D4ED8] truncate">
+                  <span className="text-xs font-semibold text-slate-900 group-hover:text-[#0F766E] truncate">
                     {preset.name}
                   </span>
                   <span className="text-xs font-mono-tabular text-slate-500 shrink-0">
@@ -189,7 +189,7 @@ export const BlueprintBuilder: React.FC<BlueprintBuilderProps> = ({
             <button
               type="button"
               onClick={() => onChangeTargetTotalMarks(configuredTotal)}
-              className="text-xs font-medium text-[#1D4ED8] underline underline-offset-2 hover:text-[#1E40AF] whitespace-nowrap shrink-0"
+              className="text-xs font-medium text-[#0F766E] underline underline-offset-2 hover:text-[#115E59] whitespace-nowrap shrink-0"
             >
               Sync target to {configuredTotal}m
             </button>
@@ -202,7 +202,7 @@ export const BlueprintBuilder: React.FC<BlueprintBuilderProps> = ({
                 ? 'bg-emerald-600'
                 : configuredTotal > targetTotalMarks
                   ? 'bg-amber-600'
-                  : 'bg-[#1D4ED8]'
+                  : 'bg-[#0F766E]'
             }`}
             style={{
               width: `${Math.min(100, Math.round((configuredTotal / Math.max(1, targetTotalMarks)) * 100))}%`,
@@ -254,7 +254,7 @@ export const BlueprintBuilder: React.FC<BlueprintBuilderProps> = ({
                     />
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
-                    <span className="text-xs font-mono-tabular font-semibold text-[#1D4ED8] mr-1.5">
+                    <span className="text-xs font-mono-tabular font-semibold text-[#0F766E] mr-1.5">
                       {secMarks}m
                     </span>
                     <button
@@ -262,7 +262,7 @@ export const BlueprintBuilder: React.FC<BlueprintBuilderProps> = ({
                       onClick={() => moveSection(idx, -1)}
                       disabled={idx === 0}
                       aria-label="Move section up"
-                      className="p-1 rounded text-slate-500 hover:text-[#1D4ED8] hover:bg-slate-100 disabled:opacity-30"
+                      className="p-1 rounded text-slate-500 hover:text-[#0F766E] hover:bg-[#F0FDFA] disabled:opacity-30"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
                     </button>
@@ -271,7 +271,7 @@ export const BlueprintBuilder: React.FC<BlueprintBuilderProps> = ({
                       onClick={() => moveSection(idx, 1)}
                       disabled={idx === sections.length - 1}
                       aria-label="Move section down"
-                      className="p-1 rounded text-slate-500 hover:text-[#1D4ED8] hover:bg-slate-100 disabled:opacity-30"
+                      className="p-1 rounded text-slate-500 hover:text-[#0F766E] hover:bg-[#F0FDFA] disabled:opacity-30"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
                     </button>
@@ -279,7 +279,7 @@ export const BlueprintBuilder: React.FC<BlueprintBuilderProps> = ({
                       type="button"
                       onClick={() => duplicateSection(sec)}
                       aria-label="Duplicate section"
-                      className="p-1 rounded text-slate-500 hover:text-[#1D4ED8] hover:bg-slate-100"
+                      className="p-1 rounded text-slate-500 hover:text-[#0F766E] hover:bg-[#F0FDFA]"
                     >
                       <Copy className="w-3.5 h-3.5" />
                     </button>
@@ -380,7 +380,7 @@ export const BlueprintBuilder: React.FC<BlueprintBuilderProps> = ({
                 </div>
 
                 {sec.attemptCount < sec.questionCount && (
-                  <p className="text-[11px] text-[#1D4ED8] font-medium">
+                  <p className="text-[11px] text-[#0F766E] font-medium">
                     Internal choice enabled: students attempt any {sec.attemptCount} out of{' '}
                     {sec.questionCount} questions ({sec.attemptCount} × {sec.marksPerQuestion} ={' '}
                     {secMarks} marks).

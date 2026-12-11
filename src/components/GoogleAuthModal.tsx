@@ -38,11 +38,11 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
         </button>
 
         <div className="space-y-2.5 text-center pt-1">
-          <div className="mx-auto w-11 h-11 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#1D4ED8]">
+          <div className="mx-auto w-11 h-11 rounded-xl bg-[#F0FDFA] border border-[#99F6E4] flex items-center justify-center text-[#0F766E]">
             <Lock className="w-5 h-5" />
           </div>
           <p className="font-display text-xl font-bold tracking-tight text-slate-900">
-            Pariksha<span className="text-[#1D4ED8]">Press</span>
+            Pariksha<span className="text-[#0F766E]">Press</span>
           </p>
           <h2 id="google-auth-title" className="text-base font-semibold text-slate-900">
             Sign up or Sign in with Google
@@ -65,10 +65,10 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
             type="button"
             onClick={onGoogleSignIn}
             disabled={isSigningIn}
-            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 hover:border-[#1D4ED8] text-sm font-semibold text-slate-900 shadow-xs transition-all disabled:opacity-60"
+            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-slate-300 bg-white hover:bg-[#F0FDFA]/60 hover:border-[#0F766E] text-sm font-semibold text-slate-900 shadow-xs transition-all disabled:opacity-60"
           >
             {isSigningIn ? (
-              <Loader2 className="w-4 h-4 animate-spin text-[#1D4ED8]" />
+              <Loader2 className="w-4 h-4 animate-spin text-[#0F766E]" />
             ) : (
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                 <path

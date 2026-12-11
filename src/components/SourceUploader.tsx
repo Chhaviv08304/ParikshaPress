@@ -127,13 +127,13 @@ export const SourceUploader: React.FC<SourceUploaderProps> = ({
           }}
           onDragLeave={() => setIsDragging(false)}
           onDrop={handleDrop}
-          className={`border border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+          className={`border border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#0F766E] ${
             isDragging
-              ? 'border-[#1D4ED8] bg-[#EFF6FF]'
-              : 'border-slate-300 bg-slate-50/70 hover:border-[#1D4ED8]/70 hover:bg-[#EFF6FF]/40'
+              ? 'border-[#0F766E] bg-[#F0FDFA]'
+              : 'border-slate-300 bg-[#F7FAF9] hover:border-[#0F766E]/70 hover:bg-[#F0FDFA]/50'
           }`}
         >
-          <div className="mx-auto w-10 h-10 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] flex items-center justify-center mb-3 text-[#1D4ED8]">
+          <div className="mx-auto w-10 h-10 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] flex items-center justify-center mb-3 text-[#0F766E]">
             <ImagePlus className="w-5 h-5" />
           </div>
           <p className="text-sm font-medium text-slate-900">
@@ -183,7 +183,7 @@ export const SourceUploader: React.FC<SourceUploaderProps> = ({
                         onClick={() => moveImage(idx, -1)}
                         disabled={idx === 0}
                         aria-label="Move page up"
-                        className="p-1.5 rounded text-slate-500 hover:text-[#1D4ED8] hover:bg-slate-100 disabled:opacity-30 transition-colors"
+                        className="p-1.5 rounded text-slate-500 hover:text-[#0F766E] hover:bg-[#F0FDFA] disabled:opacity-30 transition-colors"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
                       </button>
@@ -192,7 +192,7 @@ export const SourceUploader: React.FC<SourceUploaderProps> = ({
                         onClick={() => moveImage(idx, 1)}
                         disabled={idx === images.length - 1}
                         aria-label="Move page down"
-                        className="p-1.5 rounded text-slate-500 hover:text-[#1D4ED8] hover:bg-slate-100 disabled:opacity-30 transition-colors"
+                        className="p-1.5 rounded text-slate-500 hover:text-[#0F766E] hover:bg-[#F0FDFA] disabled:opacity-30 transition-colors"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
@@ -225,7 +225,7 @@ export const SourceUploader: React.FC<SourceUploaderProps> = ({
           htmlFor="topic-focus-input"
           className="flex items-center gap-2 text-xs font-semibold text-slate-800 mb-1.5"
         >
-          <FileText className="w-3.5 h-3.5 text-[#1D4ED8]" />
+          <FileText className="w-3.5 h-3.5 text-[#0F766E]" />
           Additional Instructions / Topic Focus (Optional)
         </label>
         <textarea

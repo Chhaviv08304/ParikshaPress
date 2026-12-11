@@ -825,6 +825,197 @@ INSTRUCTIONS:
     }
   });
 
+  app.post('/api/generate-mcq-quiz', requireFirebaseAuth, async (req: Request, res: Response) => {
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        res.status(500).json({
+          error: 'GEMINI_API_KEY is not configured in Settings > Secrets.',
+        });
+        return;
+      }
+
+      const body = req.body as {
+        images?: IncomingImage[];
+        quizConfig?: {
+          title?: string;
+          subject?: string;
+          questionCount?: number;
+          marksPerQuestion?: number;
+          negativeMarks?: number;
+          difficulty?: string;
+          language?: string;
+          topicFocus?: string;
+        };
+      };
+
+      const images = Array.isArray(body?.images) ? body.images : [];
+      const cfg = body?.quizConfig || {};
+      const questionCount = Math.min(50, Math.max(1, Math.round(Number(cfg.questionCount) || 10)));
+      const marksPerQuestion = Math.max(0.5, Number(cfg.marksPerQuestion) || 1);
+      const negativeMarks = Math.max(0, Number(cfg.negativeMarks) || 0);
+      const difficulty = cfg.difficulty || 'Balanced';
+      const language = cfg.language || 'English';
+      const topicFocus = (cfg.topicFocus || '').trim();
+      const subject = (cfg.subject || '').trim();
+      const title = (cfg.title || '').trim();
+
+      if (images.length === 0 && !topicFocus && !subject) {
+        res.status(400).json({
+          error: 'Please upload at least one study photo or enter a subject / topic to generate MCQs.',
+        });
+        return;
+      }
+
+      const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
+      images.forEach((img, idx) => {
+        if (img?.base64 && img?.mimeType) {
+          parts.push({
+            inlineData: {
+              mimeType: img.mimeType,
+              data: img.base64,
+            },
+          });
+          if (img.note?.trim()) {
+            parts.push({
+              text: `[Study Material Image ${idx + 1}${img.name ? ` - ${img.name}` : ''} Note: ${img.note.trim()}]`,
+            });
+          }
+        }
+      });
+
+      const quizPrompt = `You are an expert academic quiz creator.
+${images.length > 0 ? 'Carefully study all uploaded textbook/notes images and create high-quality Multiple Choice Questions strictly grounded in that material.' : 'Create high-quality, accurate Multiple Choice Questions on the requested subject and topic.'}
+
+QUIZ SETTINGS:
+- Quiz Title: ${title || 'Practice MCQ Quiz'}
+- Subject: ${subject || 'General'}
+- EXACT Number of MCQs Required: ${questionCount}
+- Difficulty Level: ${difficulty}
+- Output Language: ${language}
+${topicFocus ? `- Topic / Chapter Focus: ${topicFocus}` : ''}
+
+STRICT RULES:
+1. Generate EXACTLY ${questionCount} distinct MCQs.
+2. Each MCQ MUST have:
+   - \`questionNumber\`: 1 to ${questionCount}
+   - \`prompt\`: clear, unambiguous question text
+   - \`options\`: array of EXACTLY 4 plain option strings (do NOT include prefixes like "A.", "(a)", "1." inside the option string itself)
+   - \`correctIndex\`: integer 0, 1, 2, or 3 indicating the single right option in \`options\`
+   - \`explanation\`: concise 1-2 sentence explanation of why that option is correct
+   - \`topic\`: short 2-4 word subtopic tag (e.g. "Ohm's Law", "Cell Division")
+3. Vary \`correctIndex\` naturally across 0, 1, 2, 3 so the correct option is not always at the same position.
+4. If Language is "Hindi", write questions, options, explanations, and title in clear Hindi (Devanagari script). If "Bilingual (English + Hindi)", provide English followed by Hindi translation for questions and options.
+5. Return ONLY valid JSON matching the schema.`;
+
+      parts.push({ text: quizPrompt });
+
+      const response = await ai.models.generateContent({
+        model: MODEL_NAME,
+        contents: { parts },
+        config: {
+          systemInstruction:
+            'You are an expert exam quiz author. Output strictly structured JSON matching the schema with accurate MCQs and verified correctIndex.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              sourceSummary: { type: Type.STRING },
+              questions: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    questionNumber: { type: Type.INTEGER },
+                    prompt: { type: Type.STRING },
+                    options: {
+                      type: Type.ARRAY,
+                      items: { type: Type.STRING },
+                    },
+                    correctIndex: { type: Type.INTEGER },
+                    explanation: { type: Type.STRING },
+                    topic: { type: Type.STRING },
+                  },
+                  required: ['questionNumber', 'prompt', 'options', 'correctIndex', 'explanation'],
+                },
+              },
+            },
+            required: ['sourceSummary', 'questions'],
+          },
+        },
+      });
+
+      const rawText = stripJsonFences(response.text ?? '{}');
+      const parsed = JSON.parse(rawText) as {
+        title?: string;
+        sourceSummary?: string;
+        questions?: Array<{
+          questionNumber?: number;
+          prompt?: string;
+          options?: string[];
+          correctIndex?: number;
+          explanation?: string;
+          topic?: string;
+        }>;
+      };
+
+      const rawQuestions = Array.isArray(parsed.questions) ? parsed.questions.slice(0, questionCount) : [];
+      if (rawQuestions.length === 0) {
+        throw new Error('Could not generate MCQs from the provided input. Please try again.');
+      }
+
+      const now = Date.now();
+      const normalizedQuestions = rawQuestions.map((q, idx) => {
+        const cleanedOptions = (Array.isArray(q.options) ? q.options : [])
+          .map((opt) =>
+            String(opt || '')
+              .replace(/^\s*(?:\([a-dA-D1-4]\)|[a-dA-D][).:])\s*/u, '')
+              .trim()
+          )
+          .filter(Boolean)
+          .slice(0, 4);
+
+        while (cleanedOptions.length < 4) {
+          cleanedOptions.push(`Option ${String.fromCharCode(65 + cleanedOptions.length)}`);
+        }
+
+        const rawIdx = Number(q.correctIndex);
+        const safeCorrectIndex =
+          Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx < 4 ? rawIdx : 0;
+
+        return {
+          id: `mcq-${now}-${idx + 1}`,
+          questionNumber: idx + 1,
+          prompt: (q.prompt || `Question ${idx + 1}`).trim(),
+          options: cleanedOptions,
+          correctIndex: safeCorrectIndex,
+          explanation: (q.explanation || 'Review the highlighted concept from your notes.').trim(),
+          topic: q.topic?.trim() || undefined,
+        };
+      });
+
+      res.json({
+        id: `quiz-${now}`,
+        generatedAt: new Date().toISOString(),
+        title: title || parsed.title?.trim() || 'MCQ Practice Quiz',
+        subject: subject || 'General',
+        sourceSummary:
+          parsed.sourceSummary?.trim() ||
+          (images.length > 0
+            ? 'Generated from uploaded study material.'
+            : `Generated on ${topicFocus || subject || 'selected topic'}.`),
+        marksPerQuestion,
+        negativeMarks,
+        language,
+        questions: normalizedQuestions,
+      });
+    } catch (err) {
+      console.error('Error in /api/generate-mcq-quiz:', err);
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },

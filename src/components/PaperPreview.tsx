@@ -48,15 +48,15 @@ export const PaperPreview: React.FC<PaperPreviewProps> = ({
   return (
     <div className="flex flex-col h-full">
       {/* Preview Toolbar */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 px-5 py-2.5 bg-white border-b border-slate-200">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 px-5 py-2.5 bg-white border-b border-[#DCE4E1]">
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md">
+          <div className="flex items-center gap-1 p-0.5 bg-[#EEF3F1] rounded-md">
             <button
               type="button"
               onClick={() => setViewMode('paper')}
               className={`px-3 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
                 viewMode === 'paper'
-                  ? 'bg-white text-[#1D4ED8] font-semibold shadow-xs'
+                  ? 'bg-white text-[#0F766E] font-semibold shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -68,7 +68,7 @@ export const PaperPreview: React.FC<PaperPreviewProps> = ({
               disabled={!paper}
               className={`px-3 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 ${
                 viewMode === 'answer_key'
-                  ? 'bg-white text-[#1D4ED8] font-semibold shadow-xs'
+                  ? 'bg-white text-[#0F766E] font-semibold shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -82,7 +82,7 @@ export const PaperPreview: React.FC<PaperPreviewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="hidden sm:flex items-center gap-0.5 border border-slate-200 rounded-md p-0.5 bg-slate-50">
+          <div className="hidden sm:flex items-center gap-0.5 border border-[#DCE4E1] rounded-md p-0.5 bg-[#F5F8F7]">
             {[0.8, 0.9, 1].map((z) => (
               <button
                 key={z}
@@ -90,7 +90,7 @@ export const PaperPreview: React.FC<PaperPreviewProps> = ({
                 onClick={() => setZoom(z)}
                 className={`px-2 py-1 text-[11px] font-mono-tabular rounded transition-colors ${
                   zoom === z
-                    ? 'bg-white text-[#1D4ED8] font-semibold shadow-xs'
+                    ? 'bg-white text-[#0F766E] font-semibold shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -104,7 +104,7 @@ export const PaperPreview: React.FC<PaperPreviewProps> = ({
               <button
                 type="button"
                 onClick={() => exportExamToPdf(paper, config, 'answer_key')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#1D4ED8] hover:text-[#1D4ED8] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-[#DCE4E1] bg-white text-slate-700 hover:border-[#0F766E] hover:text-[#0F766E] transition-colors whitespace-nowrap shrink-0"
               >
                 <FileCheck2 className="w-3.5 h-3.5" />
                 Key PDF
@@ -112,7 +112,7 @@ export const PaperPreview: React.FC<PaperPreviewProps> = ({
               <button
                 type="button"
                 onClick={handlePrint}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#1D4ED8] hover:text-[#1D4ED8] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-[#DCE4E1] bg-white text-slate-700 hover:border-[#0F766E] hover:text-[#0F766E] transition-colors whitespace-nowrap shrink-0"
               >
                 <Printer className="w-3.5 h-3.5" />
                 Print
